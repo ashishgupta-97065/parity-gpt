@@ -1,0 +1,25 @@
+# Secrets
+.env
+
+# Data files (large Parquet files)
+Parquet/
+
+# Auto-generated catalogues (rebuilt on startup)
+catalogue.json
+catalogue_filtered.json
+
+# Query output snapshots
+query_results_*.json
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+
+# Gradio temp
+gradio_cached_examples/
+flagged/

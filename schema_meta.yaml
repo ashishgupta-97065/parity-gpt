@@ -1,0 +1,165 @@
+# Schema metadata — injected into Claude prompts so the LLM understands column intent.
+# IC = Flipkart (competitor), SD = Snapdeal (us).
+
+views:
+
+  ic_products:
+    description: >
+      All Flipkart (competitor, IC) product listings scraped from the web.
+      Each row is one seller listing of one product SKU on Flipkart on a given scrape date.
+      Prices are in INR. Ratings are numeric (1–5 scale). Discount is percentage (0–100).
+    columns:
+      id: Unique row identifier.
+      Super_Category_Name: Broad category (e.g. "Electronics", "Fashion").
+      Category_name: Category within the super-category (e.g. "Mobile Phones").
+      Sub_Category_Name: Sub-category (e.g. "Smartphones under 15000").
+      Seller_Data_Name: Internal seller data segment name.
+      Product_Sku_Id: Flipkart SKU identifier.
+      Product_Sku_Name: Full product name as listed on Flipkart.
+      Product_Sku_Url: Flipkart product listing URL.
+      Product_Rating: Average customer rating (float, 1–5). NULL when no ratings.
+      Product_Rating_Count: Number of customer ratings. NULL when no ratings.
+      Product_Mrp: Maximum retail price (INR, float).
+      Product_Price: Listed selling price on Flipkart (INR, float).
+      Product_Discounted_Price: Final price after any coupons/offers (INR, float). Often same as Product_Price.
+      Product_Discount_Percent: Percentage discount off MRP (float, 0–100).
+      Seller_Id: Flipkart internal seller identifier.
+      Seller_Name: Flipkart seller name (e.g. "Retailnet", "SupercomNet").
+      Seller_Rating: Flipkart seller rating (float, 1–5). NULL when no ratings.
+      Seller_Rating_Count: Number of ratings the seller has received.
+      City: City from which the listing was scraped / fulfilled.
+      Scrape_Date: Date the data was scraped (DATE type, e.g. 2026-04-07).
+
+  sd_products:
+    description: >
+      Snapdeal (SD, us) product listings. Each row is one seller's listing of one POG (product-on-grid)
+      with current pricing, sales velocity, and ratings.
+      Prices in INR. Sales velocity is average daily units sold.
+    columns:
+      seller_code: Snapdeal internal seller identifier.
+      pog_id: Snapdeal product-on-grid identifier (product + variant level).
+      Color: Product color/variant label.
+      supc_count: Number of SUPCs (SKU-level items) under this POG.
+      pt_name: Product type name.
+      brand_name: Brand of the product.
+      subcategory_id: Numeric subcategory identifier.
+      subcategory_name: Subcategory label (e.g. "Mobile Phones").
+      category_id: Numeric category identifier.
+      category_name: Category label.
+      category_group: Broader category grouping.
+      average_daily_units_D1: Average units sold per day over last 1 day.
+      average_daily_units_D7: Average units sold per day over last 7 days.
+      average_daily_units_D30: Average units sold per day over last 30 days.
+      rating_count: Number of customer ratings on Snapdeal.
+      rating_sum: Sum of all rating values (divide by rating_count for average).
+      bad_rating_count: Number of ratings ≤ 2 stars.
+      final_vip_status: VIP/loyalty tier of the product.
+      current_price: Current MRP on Snapdeal (INR, float).
+      current_tp: Current trade price / cost price (INR, float).
+      current_selling_price: Current selling price to end customer (INR, float).
+      current_discount: Current discount percentage off current_price.
+      current_seller_payable: Amount Snapdeal pays the seller (INR, float).
+      slab: Pricing slab/tier.
+
+  seller_map:
+    description: >
+      Maps Snapdeal sellers to their corresponding Flipkart (IC) sellers.
+      Includes business ownership metadata: which KAM, BU head, and category manager
+      owns this seller relationship, and strategic flags.
+    columns:
+      seller_code: Snapdeal internal seller identifier (joins to sd_products.seller_code).
+      seller_name: Snapdeal seller display name.
+      ic_store_link: Flipkart store URL for the corresponding IC (Flipkart) seller.
+      sd_store_link: Snapdeal store URL.
+      bu_lm: Business unit last-mile contact.
+      ic_pog: Flipkart POG identifier linked to this seller.
+      slr_claim_pog: Claimed Snapdeal POG by this seller.
+      ic_ads: Whether the seller runs ads on IC/Flipkart (boolean-like).
+      ic_seller_rating: IC (Flipkart) seller rating.
+      channel: Sales channel (e.g. "Marketplace", "Direct").
+      subcategory_name: Subcategory this seller primarily operates in.
+      category_name: Category label.
+      category_group: Broader category grouping.
+      bu_head: Business unit head responsible for this seller.
+      cat_manager: Category manager responsible.
+      kam: Key Account Manager name.
+      is_top_seller: Flag — whether this is a priority top seller (1/0 or true/false).
+      is_coldstart: Flag — whether this seller is in cold-start / onboarding phase.
+      launch_flag: Launch status flag.
+
+  product_map:
+    description: >
+      Maps Flipkart product URLs to Snapdeal POG IDs.
+      Used to find the Snapdeal equivalent of a Flipkart product for direct price parity comparison.
+    columns:
+      Flipkart_Seller_URL: Flipkart seller store URL.
+      sd_seller: Snapdeal seller identifier.
+      Flipkart_Product_URL: Flipkart product listing URL (joins to ic_products.Product_Sku_Url).
+      sd_pog: Snapdeal POG ID (joins to sd_products.pog_id).
+
+  seller_parity:
+    description: >
+      Seller-level parity view. Joins seller_map with sd_products to show each Snapdeal seller's
+      products alongside their IC (Flipkart) counterpart metadata.
+      Use this to answer questions like "which KAM's sellers have the biggest price gaps?" or
+      "how are top sellers performing vs Flipkart?".
+    business_rules:
+      - "price_diff = ic_selling_price - sd_current_selling_price (positive means IC is more expensive; SD has parity)"
+      - "parity_status: SD cheaper if price_diff > 0, SD pricier if price_diff < 0, Equal if 0"
+    columns:
+      seller_code: Snapdeal seller code.
+      seller_name: Snapdeal seller name.
+      kam: Key Account Manager.
+      category_name: Category.
+      is_top_seller: Priority seller flag.
+      pog_id: Snapdeal POG.
+      brand_name: Brand.
+      subcategory_name: Subcategory.
+      current_selling_price: SD current selling price (INR).
+      current_price: SD MRP (INR).
+      current_discount: SD discount %.
+      average_daily_units_D7: SD 7-day avg daily units.
+      average_daily_units_D30: SD 30-day avg daily units.
+      ic_seller_rating: Flipkart seller rating from seller_map.
+
+  ic_product_parity:
+    description: >
+      Product-level parity view. Joins product_map with sd_products and ic_products to show
+      direct SD vs IC (Flipkart) price comparison at the individual product level.
+      Use this to answer "which products is Flipkart selling cheaper than us?" or
+      "what's the average price gap for mobiles?".
+    business_rules:
+      - "price_diff = ic_price - sd_price (positive = Flipkart more expensive; negative = Flipkart cheaper than SD)"
+      - "parity_gap_pct = round((ic_price - sd_price) / sd_price * 100, 2)"
+    columns:
+      sd_pog: Snapdeal POG ID.
+      sd_seller: Snapdeal seller.
+      Flipkart_Product_URL: Flipkart product URL.
+      sd_current_selling_price: Snapdeal current selling price (INR).
+      sd_current_price: Snapdeal MRP (INR).
+      sd_discount: Snapdeal discount %.
+      ic_product_name: Flipkart product name.
+      ic_price: Flipkart selling price (INR).
+      ic_mrp: Flipkart MRP (INR).
+      ic_discount_pct: Flipkart discount %.
+      ic_seller_name: Flipkart seller name.
+      ic_city: City of Flipkart listing.
+      ic_scrape_date: Date of Flipkart scrape.
+      ic_rating: Flipkart product rating.
+      price_diff: ic_price - sd_current_selling_price (positive = SD has parity / cheaper).
+      parity_gap_pct: Percentage price difference relative to SD price.
+
+data_context:
+  scrape_date_range: "Latest data is 2026-04-07. IC products table has data from this scrape."
+  key_categoricals:
+    Super_Category_Name: ["Electronics", "Fashion", "Home & Kitchen"]
+    ic_sellers: Top sellers include Retailnet, SupercomNet, and various city-specific sellers.
+  currency: All prices are in INR (Indian Rupees).
+  ic_platform: IC = Flipkart (competitor platform).
+  sd_platform: SD = Snapdeal (our platform).
+  notes:
+    - "Use ic_product_parity for direct product price comparisons."
+    - "Use seller_parity for seller-level analysis (KAM, top sellers, category performance)."
+    - "seller_map has strategic business metadata (KAM, bu_head, is_top_seller)."
+    - "Prices in ic_products come as strings in raw parquet; views cast them to DOUBLE."
+    - "For 'parity analysis', always compare current_selling_price (SD) vs Product_Price (IC)."
